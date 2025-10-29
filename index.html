@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <title>거창대성고 대학 추천 시뮬레이터 (최신 수정)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- ✅ 한글 폰트 (네모 깨짐 방지용) -->
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Noto Sans KR', sans-serif;
+    }
+  </style>
+</head>
+
+<body class="bg-gray-50 min-h-screen">
+  <div class="max-w-3xl mx-auto p-6" id="root"></div>
+
+<script>
+const root = document.getElementById('root');
+const state = { step: 1, system: null, rawGrade: null, adjustedGrade: null, isRural: false, recommendations: null };
+
+// 샘플 대학 데이터
+const SAMPLE_UNIS = [
+  {name:"서울대학교", rank:"top", majors:["수학과","물리학과","의예과"]},
+  {name:"고려대학교", rank:"reach", majors:["생명과학과","경영학부"]},
+  {name:"연세대학교", rank:"reach", majors:["정치외교학과","의예과"]},
+  {name:"성균관대학교", rank:"high", majors:["전기전자공학부","컴퓨터공학부"]},
+  {name:"한양대학교", rank:"high", majors:["기계공학부","건축학과"]},
+  {name:"중앙대학교", rank:"mid-high", majors:["미디어커뮤니케이션학과","경영학부"]},
+  {name:"경희대학교", rank:"mid-high", majors:["의예과(특성)","국제학부"]},
+  {name:"건국대학교", rank:"mid", majors:["식품생명과학과","컴퓨터공학부"]},
+  {name:"단국대학교", rank:"mid", majors:["산업공학과","경영학부"]},
+  {name:"충북대학교", rank:"low-mid", majors:["간호학과","공간정보공학과"]},
+  {name:"강원대학교", rank:"low-mid", majors:["환경공학과","생명과학과"]},
+  {name:"계명대학교", rank:"local", majors:["경영학부","간호학과"]}
+];
+
+// 렌더
+function render() {
+  if (state.step === 1) renderChooseSystem();
+  else if (state.step === 2) renderInputPage();
+  else if (state.step === 3) renderResultPage();
+}
+
+// 1️⃣ 등급제 선택
+function renderChooseSystem() {
+  root.innerHTML = `
+    <div class="bg-white rounded-2xl p-6 shadow text-center">
+      <h1 class="text-2xl font-bold mb-4">거창대성고 대학 추천 시뮬레이터</h1>
+      <p class="mb-4 text-gray-600 text-sm">등급제를 선택하세요 (소수 입력 허용)</p>
+      <div class="flex justify-center gap-4 mb-4">
+        <button id="choose5" class="px-6 py-3 rounded-lg border hover:shadow">5등급제</button>
+        <button id="choose9" class="px-6 py-3 rounded-lg border hover:shadow">9등급제</button>
+      </div>
+      <p class="text-xs text-gray-500">농어촌 보정: 5등급제 → 0.5등급 유리 / 9등급제 → 1.0등급 유리</p>
+    </div>
+  `;
+  document.getElementById('choose5').onclick = () => { state.system="5"; state.step=2; render(); };
+  document.getElementById('choose9').onclick = () => { state.system="9"; state.step=2; render(); };
+}
+
+// 2️⃣ 등급 입력
+function renderInputPage() {
+  const max = state.system==="5"?5:9;
+  const label = state.system==="5"?"1.00~5.00":"1.00~9.00";
+  root.innerHTML = `
+    <div class="bg-white rounded-2xl p-6 shadow">
+      <button id="back" class="text-sm text-gray-500 mb-2">← 뒤로</button>
+      <h2 class="text-xl font-semibold mb-3">${state.system}등급제 입력</h2>
+      <form id="gradeForm" class="space-y-4">
+        <div>
+          <label class="block text-sm mb-1">등급 입력 (${label}, 소수 가능)</label>
+          <input id="gradeInput" type="number" step="0.01" min="1" max="${max}" placeholder="${label}" class="border rounded p-2 w-40"/>
+        </div>
+        <label class="inline-flex items-center">
+          <input type="checkbox" id="rural" class="mr-2"/>
+          <span class="text-sm">농어촌 전형 해당 (보정 적용)</span>
+        </label>
+        <button type="submit" class="px-4 py-2 bg-gray-100 rounded">추천 보기</button>
+      </form>
+      <p class="mt-3 text-xs text-gray-500">입력 예: 2.25, 3.75 등 (5등급 3.0 ≠ 9등급 3.0)</p>
+    </div>
+  `;
+  document.getElementById('back').onclick=()=>{state.step=1;render();};
+  document.getElementById('gradeForm').onsubmit=(e)=>{
+    e.preventDefault();
+    const raw=parseFloat(document.getElementById('gradeInput').value);
+    if(isNaN(raw))return alert("등급을 입력하세요.");
+    const rural=document.getElementById('rural').checked;
+    const maxVal=state.system==="5"?5:9;
+    if(raw<1||raw>maxVal)return alert(`등급은 ${label} 범위로 입력하세요.`);
+    // 농어촌 보정
+    let adjusted=raw;
+    if(rural){
+      adjusted = state.system==="5"?Math.max(1,+(raw-0.5).toFixed(2)):Math.max(1,+(raw-1).toFixed(2));
+    }
+    state.rawGrade=+raw.toFixed(2);
+    state.adjustedGrade=+adjusted.toFixed(2);
+    state.isRural=rural;
+    state.recommendations=generateRecommendations(state.system,state.adjustedGrade,SAMPLE_UNIS);
+    state.step=3; render();
+  };
+}
+
+// 3️⃣ 결과 화면
+function renderResultPage(){
+  const rec=state.recommendations;
+  root.innerHTML=`
+  <div class="bg-white rounded-2xl p-6 shadow">
+    <button id="back2" class="text-sm text-gray-500 mb-3">← 다시 입력</button>
+    <h2 class="text-xl font-semibold mb-2">추천 결과</h2>
+    <p class="text-sm text-gray-700 mb-4">
+      ${state.system}등급제 | 입력: ${state.rawGrade} | 농어촌: ${state.isRural?"예":"아니오"} → 보정 후 ${state.adjustedGrade}
+    </p>
+    <div class="grid gap-4">
+      <div class="p-4 border rounded"><b>도전</b> - ${rec.ambitious.name}<br><small>${rec.ambitious.majors.join(", ")}</small><br><span class="text-xs text-gray-500">${rec.ambitious.reason}</span></div>
+      <div class="p-4 border rounded"><b>안정</b> - ${rec.safe.name}<br><small>${rec.safe.majors.join(", ")}</small><br><span class="text-xs text-gray-500">${rec.safe.reason}</span></div>
+      <div class="p-4 border rounded"><b>확실</b> - ${rec.likely.name}<br><small>${rec.likely.majors.join(", ")}</small><br><span class="text-xs text-gray-500">${rec.likely.reason}</span></div>
+    </div>
+    <button id="restart" class="mt-4 px-4 py-2 bg-gray-100 rounded">다시하기</button>
+  </div>`;
+  document.getElementById('back2').onclick=()=>{state.step=2;render();};
+  document.getElementById('restart').onclick=()=>{state.step=1;render();};
+}
+
+// 핵심 로직 (한 단계 낮게 조정 + 보수적 보정)
+function generateRecommendations(system, adjustedGrade, universities){
+  // 정규화(0~100), +7.5 penalty로 전체 살짝 낮게
+  let norm=(system==="5")
+    ?((adjustedGrade-1)/(5-1))*100
+    :((adjustedGrade-1)/(9-1))*100;
+  norm=Math.min(100,norm+7.5);
+
+  let amb,safe,like;
+  if(norm<=10){amb="top";safe="reach";like="high";}
+  else if(norm<=25){amb="reach";safe="high";like="mid-high";}
+  else if(norm<=45){amb="high";safe="mid-high";like="mid";}
+  else if(norm<=70){amb="mid-high";safe="mid";like="low-mid";}
+  else{amb="mid";safe="low-mid";like="local";}
+
+  const rankList={
+    top:["서울대학교","연세대학교","고려대학교"],
+    reach:["고려대학교","성균관대학교","한양대학교"],
+    high:["성균관대학교","한양대학교","중앙대학교"],
+    "mid-high":["중앙대학교","경희대학교","건국대학교"],
+    mid:["건국대학교","단국대학교","한국외대"],
+    "low-mid":["충북대학교","강원대학교","부산대학교"],
+    local:["계명대학교","호남대학교","전문대"]
+  };
+
+  const pick=(r)=>{for(let n of rankList[r]){const f=universities.find(u=>u.name.includes(n));if(f)return f;}return universities[0];};
+  const reason=(r)=>({
+    top:"전국 최상위권 — 매우 도전적인 선택입니다.",
+    reach:"상위권 — 충분한 준비가 필요합니다.",
+    high:"중상위권 — 도전과 안정 사이입니다.",
+    "mid-high":"중위권 상단 — 현실적인 선택입니다.",
+    mid:"중위권 — 합격 가능성이 높습니다.",
+    "low-mid":"지방 국립대 / 안정권입니다.",
+    local:"지역대 / 전문대 — 확실권입니다."
+  }[r]);
+
+  return {
+    ambitious:{...pick(amb),reason:reason(amb)},
+    safe:{...pick(safe),reason:reason(safe)},
+    likely:{...pick(like),reason:reason(like)}
+  };
+}
+
+render();
+</script>
+</body>
+</html>
